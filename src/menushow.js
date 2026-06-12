@@ -103,6 +103,7 @@ export class MenuShow {
     this._trackUrl = null;
     this._trackBpm = 127;
     this._trackBuffer = null;
+    this._trackFetch = null;    // in-flight ArrayBuffer download (starts in setTrack)
     this._trackSource = null;
     this._usingTrack = false;
 
@@ -700,19 +701,29 @@ export class MenuShow {
   setTrack(url, bpm = 127) {
     this._trackUrl = url;
     this._trackBpm = bpm;
+    // Kick the download off right away (no AudioContext/user-gesture needed for
+    // a fetch) so the bytes are usually here by the time music may start.
+    if (!this._trackFetch && !this._trackBuffer) {
+      this._trackFetch = fetch(url).then((res) => res.arrayBuffer()).catch(() => null);
+    }
   }
 
   async _startTrack() {
     if (!this._ensureAudio()) return false;
     try {
       if (!this._trackBuffer) {
-        const res = await fetch(this._trackUrl);
-        const arr = await res.arrayBuffer();
+        const arr = await (this._trackFetch || fetch(this._trackUrl).then((r) => r.arrayBuffer()));
+        this._trackFetch = null; // decodeAudioData detaches the buffer — never reuse it
+        if (!arr) throw new Error("track fetch failed");
         if (!this._ctx) return false; // torn down during fetch
         this._trackBuffer = await this._ctx.decodeAudioData(arr);
       }
       // The context may have been closed while we were awaiting — bail safely.
       if (!this._ctx || !this._musicGain || this._ctx.state === "closed") return false;
+      // If the synth was holding the fort while the track downloaded, silence
+      // it now so the two don't overlap.
+      if (this._schedTimer) { clearInterval(this._schedTimer); this._schedTimer = 0; }
+      this._killActiveNodes();
       const src = this._ctx.createBufferSource();
       src.buffer = this._trackBuffer;
       src.loop = true;
@@ -738,9 +749,12 @@ export class MenuShow {
   startMusic() {
     if (!this._ensureAudio()) return; // no audio support
     if (this._musicPlaying) return;
-    // External track path (falls back to the synth on failure).
+    // External track path: the mp3 may still be downloading/decoding (it's a
+    // few MB), so start the synth loop NOW for instant music and swap to the
+    // real track the moment it's ready. On failure the synth just keeps going.
     if (this._trackUrl) {
-      this._startTrack().then((ok) => { if (!ok) this._startSynth(); });
+      if (!this._trackBuffer) this._startSynth(); // already decoded? no need for filler
+      this._startTrack().then((ok) => { if (!ok && !this._musicPlaying) this._startSynth(); });
       return;
     }
     this._startSynth();

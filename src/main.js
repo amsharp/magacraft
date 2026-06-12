@@ -272,6 +272,8 @@ function exposeDebug() {
     dims: () => ({ SX: world.SX, SY: world.SY, SZ: world.SZ }),
     mode: () => gameMode,
     meta: () => nachtMeta,
+    getBlock: (x, y, z) => world.get(x, y, z),
+    setBlock: (x, y, z, id) => world.setBlock(x, y, z, id),
     spawnZombies: (n) => { if (zombies && zombies.isHost) for (let i = 0; i < (n || 6); i++) zombies.spawnOne(); },
   };
 }
