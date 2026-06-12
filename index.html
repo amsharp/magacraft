@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>MAGACraft — Make Voxels Great Again</title>
+  <link rel="stylesheet" href="styles.css" />
+  <!-- Three.js via importmap (no build step) -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+    }
+  }
+  </script>
+  <!-- PeerJS for WebRTC P2P signaling -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- ===== Main menu ===== -->
+  <div id="menu" class="overlay">
+    <div class="panel">
+      <h1>MAGA<span>CRAFT</span></h1>
+      <p class="tag">Make Voxels Great Again — build the wall, mine the gold, survive the swamp horde.</p>
+
+      <canvas id="dancer" width="440" height="200"></canvas>
+
+      <div class="mode-toggle">
+        <button id="modeBuild" class="mode-btn active" data-mode="sandbox">🏗️ Build (Sandbox)</button>
+        <button id="modeZombies" class="mode-btn" data-mode="zombies">🧟 Zombies</button>
+      </div>
+
+      <div class="char-picker">
+        <button id="charPrev" class="char-arrow">◀</button>
+        <div class="char-face"><canvas id="charFace" width="128" height="128"></canvas></div>
+        <div class="char-meta">
+          <span class="char-label">Playing as</span>
+          <span id="charName">—</span>
+        </div>
+        <button id="charNext" class="char-arrow">▶</button>
+      </div>
+
+      <label class="field">
+        <span>Your patriot name</span>
+        <input id="nameInput" maxlength="16" placeholder="BigDon47" value="" />
+      </label>
+
+      <div class="menu-buttons">
+        <button id="btnSolo" class="btn primary">Play Solo</button>
+        <button id="btnHost" class="btn">Host a Rally (Co-op)</button>
+      </div>
+
+      <div class="join-row">
+        <input id="codeInput" maxlength="5" placeholder="RALLY CODE" />
+        <button id="btnJoin" class="btn">Join Rally</button>
+      </div>
+
+      <p id="menuStatus" class="status"></p>
+
+      <details class="controls-help">
+        <summary>Controls &amp; how multiplayer works</summary>
+        <ul>
+          <li><b>WASD</b> move · <b>Space</b> jump · <b>Shift</b> sprint · <b>Mouse</b> look</li>
+          <li><b>Left click</b> break · <b>Right click</b> place · <b>Left click a mob</b> to attack</li>
+          <li><b>1–9</b> / scroll: select hotbar · <b>E</b> inventory · <b>F</b> fly · <b>T</b> chat</li>
+          <li><b>Multiplayer is peer-to-peer</b> (WebRTC). Host a rally to get a 5-letter
+            code, share it, and friends join directly — no server. Everyone shares the same
+            world, sees each other move, and block edits sync live.</li>
+        </ul>
+      </details>
+    </div>
+  </div>
+
+  <!-- ===== In-game HUD ===== -->
+  <div id="hud" class="hidden">
+    <div id="crosshair">+</div>
+
+    <div id="topbar">
+      <span id="roomBadge" class="badge hidden"></span>
+      <span id="peerBadge" class="badge">Solo</span>
+      <span id="clockBadge" class="badge">☀ 12:00</span>
+    </div>
+
+    <div id="vitals">
+      <div id="hearts" class="vital-row" title="Health"></div>
+      <div id="hunger" class="vital-row" title="Hunger"></div>
+    </div>
+
+    <div id="xpbar"><div id="xpfill"></div><span id="xpLevel">Lv 0</span></div>
+    <div id="hotbar"></div>
+    <div id="selName" class="sel-name"></div>
+
+    <div id="newsTicker"><span id="newsText"></span></div>
+
+    <div id="chatLog"></div>
+    <input id="chatInput" class="hidden" maxlength="120" placeholder="Say something, patriot…" />
+
+    <div id="toast"></div>
+  </div>
+
+  <!-- ===== Zombies HUD ===== -->
+  <div id="zhud" class="hidden">
+    <div id="zRound">
+      <div id="zRoundNum">1</div>
+      <div id="zRoundLabel">ROUND</div>
+    </div>
+    <div id="zPoints">0</div>
+    <div id="zWeapon">
+      <span id="zWeaponName">Colt M1911</span>
+      <span id="zAmmo">8 / 64</span>
+    </div>
+    <div id="zPrompt" class="hidden"></div>
+    <div id="zPowerups"></div>
+    <div id="zBanner" class="hidden"></div>
+    <div id="zCrosshair">+</div>
+  </div>
+
+  <!-- ===== Inventory / crafting ===== -->
+  <div id="inventory" class="overlay hidden">
+    <div class="panel inv-panel">
+      <div class="inv-top">
+        <div class="craft-area">
+          <h3>Patriot Crafting Bench</h3>
+          <div class="craft-row">
+            <div id="craftGrid" class="craft-grid"></div>
+            <span class="craft-arrow">→</span>
+            <div id="craftResult" class="islot result"></div>
+          </div>
+          <small>Click items into the 3×3 grid, then click the result. Or use Quick-Craft →</small>
+        </div>
+        <div class="quick-area">
+          <h3>Quick-Craft</h3>
+          <div id="quickCraft"></div>
+        </div>
+      </div>
+
+      <h3>Inventory <small>— click to pick up a stack, click again to drop/swap</small></h3>
+      <div id="invMain" class="inv-grid"></div>
+
+      <h3>Creative Stockpile <small>— grab an infinite stack of anything</small></h3>
+      <div id="creativePalette" class="inv-grid creative"></div>
+
+      <button id="invClose" class="btn">Close (E)</button>
+    </div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
